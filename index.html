@@ -1,0 +1,224 @@
+<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><title>Calvin Dr Field Map</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* VOICE everyday field tool, like a phone maps app
+   IDEA a pocket GPS over the LiDAR heatmap: blue dot, compass beam, heading-up tilt
+   PICTURE the 3D elevation heatmap filling the whole screen
+   COLOUR sky ground, map-white chips, location blue #1a73e8, parcel yellow
+   TYPE system UI sans, tabular figures for readouts
+   LAYOUT full-bleed map; status chip top, control column bottom right, legend bottom left */
+:root{color-scheme:light dark;--sky:light-dark(#d8e6ee,#0c141b);--chip:light-dark(rgba(255,255,255,.94),rgba(28,32,38,.92));--ink:light-dark(#15191e,#eef2f5);--mute:light-dark(#5b646e,#a3adb7);--blue:#1a73e8;--edge:light-dark(rgba(0,0,0,.12),rgba(255,255,255,.14))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{background:var(--sky);color:var(--ink);font:15px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#gl{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+.chip{background:var(--chip);border:1px solid var(--edge);border-radius:14px;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+#top{position:fixed;left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));top:calc(env(safe-area-inset-top,0px) + 10px);display:flex;gap:8px;align-items:flex-start;pointer-events:none}
+#status{padding:8px 12px;flex:1}
+#status b{font-size:17px;font-variant-numeric:tabular-nums}
+#status .sub{color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
+#ctrls{position:fixed;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 18px);display:flex;flex-direction:column;gap:10px}
+.btn{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:var(--chip);border:1px solid var(--edge);box-shadow:0 2px 8px rgba(0,0,0,.22);color:var(--ink);font:700 15px/1 inherit;padding:0;cursor:pointer}
+.btn:active{transform:scale(.94)}
+.btn.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+.btn svg{width:26px;height:26px}
+#nbtn svg{transition:transform .15s linear}
+#legend{position:fixed;left:max(12px,env(safe-area-inset-left,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 18px);padding:8px 8px 8px 6px;display:flex;gap:6px;font-size:13px;font-variant-numeric:tabular-nums}
+#ramp{position:relative;width:12px;height:150px;border-radius:6px;background:linear-gradient(to top,#321543,#455ccf,#3e9bfe,#18d7ca,#46f884,#a4fc3c,#e1dd37,#fea732,#f05b12,#c52603,#7e0502)}
+#ramp i{position:absolute;left:-4px;right:-4px;height:3px;background:#fff;border:1px solid #000;border-radius:2px;display:none}
+#ticks{display:flex;flex-direction:column;justify-content:space-between;height:150px;color:var(--mute)}
+#banner{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 18px);max-width:calc(100% - 200px);padding:9px 12px;font-size:14px;text-align:center;display:none}
+#banner.show{display:block}
+#me{position:fixed;left:0;top:0;width:0;height:0;pointer-events:none;display:none}
+#me .beam{position:absolute;left:-40px;top:-80px;width:80px;height:80px;transform-origin:50% 100%;background:radial-gradient(circle at 50% 100%,rgba(26,115,232,.55),rgba(26,115,232,0) 70%);clip-path:polygon(50% 100%,12% 0,88% 0);display:none}
+#me .dot{position:absolute;left:-10px;top:-10px;width:20px;height:20px;border-radius:50%;background:var(--blue);border:3px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.45)}
+#me.sim .dot{background:#8e44ad}
+#cross{position:fixed;width:22px;height:22px;margin:-11px 0 0 -11px;pointer-events:none;display:none}
+#start{position:fixed;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.35);padding:24px}
+#start .card{max-width:340px;padding:22px 20px;border-radius:18px;background:var(--chip);color:var(--ink)}
+#start h1{font-size:24px;line-height:1.1;margin:0 0 8px;letter-spacing:-.02em}
+#start p{margin:0 0 14px;color:var(--mute);font-size:15px}
+#go{width:100%;height:48px;border:0;border-radius:12px;background:var(--blue);color:#fff;font:600 16px inherit;cursor:pointer}
+#load{position:fixed;inset:auto 0 50% 0;text-align:center;color:var(--mute)}
+#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 78px);transform:translateX(-50%);padding:7px 12px;font-size:13px;opacity:0;transition:opacity .3s;pointer-events:none;white-space:nowrap}
+#toast.show{opacity:1}
+</style>
+
+</head><body><canvas id="gl"></canvas>
+<div id="load">Loading terrain…</div>
+<div id="top"><div id="status" class="chip"><b id="s1">Calvin Dr parcel</b><div class="sub" id="s2">Waiting for location</div></div></div>
+<div id="me"><div class="beam"></div><div class="dot"></div></div>
+<svg id="cross" viewBox="0 0 22 22"><path d="M11 0v8M11 14v8M0 11h8M14 11h8" stroke="#000" stroke-width="3"/><path d="M11 0v8M11 14v8M0 11h8M14 11h8" stroke="#fff" stroke-width="1.4"/></svg>
+<div id="legend" class="chip"><div id="ramp"><i id="mark"></i></div><div id="ticks"><span>890 ft</span><span>840</span><span>790</span><span>740</span><span>690</span></div></div>
+<div id="banner" class="chip"></div>
+<div id="toast" class="chip"></div>
+<div id="ctrls">
+  <button class="btn" id="exag" aria-label="Vertical exaggeration">1×</button>
+  <button class="btn" id="nbtn" aria-label="Heading-up mode"><svg viewBox="0 0 26 26"><path d="M13 2l5 11h-10z" fill="#e53935"/><path d="M13 24l-5-11h10z" fill="currentColor" opacity=".45"/><text x="13" y="16.5" font-size="8" font-weight="800" text-anchor="middle" fill="#fff">N</text></svg></button>
+  <button class="btn on" id="pbtn" aria-label="Follow my location"><svg viewBox="0 0 24 24"><circle cx="12" cy="6" r="3.2" fill="currentColor"/><path d="M6 21v-5a6 6 0 0 1 12 0v5z" fill="currentColor"/></svg></button>
+</div>
+<div id="start"><div class="card"><h1>Calvin Dr field map</h1><p>Shows where you are on the LiDAR elevation heatmap. Tap start, then allow location and motion (compass) when your phone asks.</p><button id="go">Start</button></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+// ---- georeference (UTM 15N, from parcel_georef.json) ----
+const CE=557833,CN=4291290,GW=534,GH=443,STEP=2,X0=-533,Z0=-442,BASE=200;
+const PARCEL=[[557800.14,4291703.57],[558202.92,4291701.39],[558204.28,4291398.42],[558204.44,4291142.38],[558202.90,4290883.75],[558196.05,4290883.70],[558197.31,4291179.02],[558164.75,4291178.79],[558121.50,4291233.95],[558118.13,4291342.31],[557801.53,4291513.26]].map(p=>[p[0]-CE,-(p[1]-CN)]);
+const PC=[150,-100]; // parcel centre-ish in model coords
+const D2R=Math.PI/180,FT=3.28084;
+function toModel(lat,lon){const a=6378137,f=1/298.257223563,e2=f*(2-f),ep2=e2/(1-e2),k0=.9996,p=lat*D2R,N=a/Math.sqrt(1-e2*Math.sin(p)**2),T=Math.tan(p)**2,C=ep2*Math.cos(p)**2,A=Math.cos(p)*(lon+93)*D2R,e4=e2*e2,e6=e4*e2;
+ const M=a*((1-e2/4-3*e4/64-5*e6/256)*p-(3*e2/8+3*e4/32+45*e6/1024)*Math.sin(2*p)+(15*e4/256+45*e6/1024)*Math.sin(4*p)-(35*e6/3072)*Math.sin(6*p));
+ const E=k0*N*(A+(1-T+C)*A**3/6+(5-18*T+T*T+72*C-58*ep2)*A**5/120)+5e5,No=k0*(M+N*Math.tan(p)*(A*A/2+(5-T+9*C+4*C*C)*A**4/24+(61-58*T+T*T+600*C-330*ep2)*A**6/720));
+ return [E-CE,-(No-CN)];}
+let H=null;
+const inMap=(x,z)=>x>=X0&&x<=-X0&&z>=Z0&&z<=-Z0;
+function elev(x,z){if(!H)return BASE+50;const c=Math.min(GW-1.001,Math.max(0,(x-X0)/STEP)),r=Math.min(GH-1.001,Math.max(0,(z-Z0)/STEP)),c0=c|0,r0=r|0,fc=c-c0,fr=r-r0,i=r0*GW+c0;
+ return BASE+((H[i]*(1-fc)+H[i+1]*fc)*(1-fr)+(H[i+GW]*(1-fc)+H[i+GW+1]*fc)*fr)/100;}
+function inPoly(x,z){let o=false;for(let i=0,j=PARCEL.length-1;i<PARCEL.length;j=i++){const[a,b]=PARCEL[i],[c,d]=PARCEL[j];if((b>z)!=(d>z)&&x<(c-a)*(z-b)/(d-b)+a)o=!o}return o}
+function edgeDist(x,z){let m=1e9;for(let i=0;i<PARCEL.length;i++){const[a,b]=PARCEL[i],[c,d]=PARCEL[(i+1)%PARCEL.length],dx=c-a,dz=d-b,t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz)));m=Math.min(m,Math.hypot(x-a-t*dx,z-b-t*dz))}return m}
+const fmtDist=m=>{const f=m*FT;return f<1000?Math.round(f)+' ft':(f/5280).toFixed(f<52800?1:0)+' mi'};
+const card=b=>['N','NE','E','SE','S','SW','W','NW'][Math.round(((b%360)+360)%360/45)%8];
+const $=id=>document.getElementById(id);
+
+// ---- three.js scene ----
+const cv=$('gl'),R=new THREE.WebGLRenderer({canvas:cv,antialias:true});
+R.setPixelRatio(Math.min(2,devicePixelRatio||1));
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(50,1,1,8000);
+const skyCol=()=>getComputedStyle(document.body).backgroundColor;
+function setSky(){const c=new THREE.Color(skyCol());scene.background=c;scene.fog=new THREE.Fog(c,1400,3200)}
+setSky();matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',setSky);
+scene.add(new THREE.HemisphereLight(0xffffff,0x8a8a8a,.75));
+const sun=new THREE.DirectionalLight(0xffffff,.55);sun.position.set(-300,500,-200);scene.add(sun);
+let exag=1,terrain=null,ribbon=null;
+const accDisk=new THREE.Mesh(new THREE.CircleGeometry(1,48).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0x1a73e8,transparent:true,opacity:.18,depthTest:false}));
+accDisk.renderOrder=5;accDisk.visible=false;scene.add(accDisk);
+
+function buildTerrain(tex){
+ const g=new THREE.PlaneGeometry(GW*STEP-STEP,GH*STEP-STEP,GW-1,GH-1);g.rotateX(-Math.PI/2);
+ terrain=new THREE.Mesh(g,new THREE.MeshLambertMaterial({map:tex}));scene.add(terrain);applyExag();
+}
+function applyExag(){
+ const p=terrain.geometry.attributes.position;for(let i=0;i<GW*GH;i++)p.setY(i,(H[i]/100)*exag);p.needsUpdate=true;terrain.geometry.computeVertexNormals();
+ if(ribbon){scene.remove(ribbon);ribbon.geometry.dispose()}
+ // parcel boundary: a 2.5 m yellow ribbon draped on the ground
+ const pts=[];for(let i=0;i<PARCEL.length;i++){const[a,b]=PARCEL[i],[c,d]=PARCEL[(i+1)%PARCEL.length],n=Math.max(1,Math.ceil(Math.hypot(c-a,d-b)/2));for(let k=0;k<n;k++)pts.push([a+(c-a)*k/n,b+(d-b)*k/n])}
+ pts.push(pts[0]);const v=[],idx=[];
+ pts.forEach((q,i)=>{const nx=pts[Math.min(i+1,pts.length-1)],pv=pts[Math.max(i-1,0)],dx=nx[0]-pv[0],dz=nx[1]-pv[1],L=Math.hypot(dx,dz)||1,ox=-dz/L*1.25,oz=dx/L*1.25;
+  for(const s of[-1,1]){const x=q[0]+ox*s,z=q[1]+oz*s;v.push(x,(elev(x,z)-BASE)*exag+.6,z)}
+  if(i)idx.push(2*i-2,2*i-1,2*i,2*i-1,2*i+1,2*i)});
+ const rg=new THREE.BufferGeometry();rg.setAttribute('position',new THREE.Float32BufferAttribute(v,3));rg.setIndex(idx);
+ ribbon=new THREE.Mesh(rg,new THREE.MeshBasicMaterial({color:0xffd60a,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-4}));scene.add(ribbon);
+}
+
+// ---- view state ----
+const V={x:PC[0],z:PC[1],head:0,dist:900,pitch:.12,follow:true,north:false};
+let me=null,acc=0,sim=false,facing=null,gpsCourse=null,lastTouch=0,geoErr='';
+const wrapA=a=>((a%360)+540)%360-180;
+function fwd(h){return[Math.sin(h*D2R),-Math.cos(h*D2R)]}
+function place(){
+ const [fx,fz]=fwd(V.head);let tx=V.x,tz=V.z;
+ if(V.follow&&me&&inMap(me[0],me[1])){tx=me[0];tz=me[1];if(V.north){const off=V.dist*.42;tx+=fx*off;tz+=fz*off}V.x=tx;V.z=tz}
+ const ty=(elev(tx,tz)-BASE)*exag,h=V.dist*Math.cos(V.pitch),b=V.dist*Math.sin(V.pitch);
+ cam.position.set(tx-fx*b,ty+h,tz-fz*b);cam.up.set(fx,0,fz);if(V.pitch>.02)cam.up.set(0,1,0);cam.lookAt(tx,ty,tz);
+}
+function setNorth(on){V.north=on;$('nbtn').classList.toggle('on',on);V.pitch=on?1.05:.12;if(on){V.dist=Math.min(V.dist,260);setFollow(true);lastTouch=0}}
+function setFollow(on){V.follow=on;$('pbtn').classList.toggle('on',on);if(!on&&V.north){V.north=false;$('nbtn').classList.remove('on');V.pitch=Math.min(V.pitch,.6)}
+ if(on&&me&&!inMap(me[0],me[1]))toast('You are off the map, showing the parcel');}
+let tT;function toast(t){const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(tT);tT=setTimeout(()=>e.classList.remove('show'),2600)}
+
+// ---- gestures ----
+const P=new Map();let g0=null,press=null;
+const touched=()=>{lastTouch=performance.now()};
+function gState(){const a=[...P.values()];if(a.length<2)return null;const[p,q]=a;return{d:Math.hypot(q.x-p.x,q.y-p.y),ang:Math.atan2(q.y-p.y,q.x-p.x)/D2R,cx:(p.x+q.x)/2,cy:(p.y+q.y)/2}}
+function mpp(){return 2*V.dist*Math.tan(25*D2R)/cv.clientHeight}
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);P.set(e.pointerId,{x:e.clientX,y:e.clientY});touched();g0=gState();
+ clearTimeout(press?.t);press=P.size==1?{x:e.clientX,y:e.clientY,t:setTimeout(()=>longPress(e.clientX,e.clientY),650)}:null});
+cv.addEventListener('pointermove',e=>{const o=P.get(e.pointerId);if(!o)return;const dx=e.clientX-o.x,dy=e.clientY-o.y;
+ if(press&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>10){clearTimeout(press.t);press=null}
+ o.x=e.clientX;o.y=e.clientY;touched();
+ if(P.size==1){
+  if(V.follow&&!(e.shiftKey)){V.head=wrapA(V.head-dx*.35)}
+  else if(e.shiftKey){V.head=wrapA(V.head-dx*.35);V.pitch=Math.max(0,Math.min(1.25,V.pitch-dy*.006))}
+  else{const m=mpp(),h=V.head*D2R,[fx,fz]=fwd(V.head);V.x+=-Math.cos(h)*dx*m+fx*dy*m;V.z+=-Math.sin(h)*dx*m+fz*dy*m;
+   V.x=Math.max(X0,Math.min(-X0,V.x));V.z=Math.max(Z0,Math.min(-Z0,V.z))}
+ }else{const g=gState();if(g&&g0){const r=g.d/g0.d;V.dist=Math.max(25,Math.min(2400,V.dist/r));
+  V.head=wrapA(V.head-wrapA(g.ang-g0.ang));
+  if(Math.abs(r-1)<.02)V.pitch=Math.max(0,Math.min(1.25,V.pitch-(g.cy-g0.cy)*.006));g0=g}}
+});
+const up=e=>{P.delete(e.pointerId);g0=gState();clearTimeout(press?.t);press=null;touched()};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',e=>{e.preventDefault();V.dist=Math.max(25,Math.min(2400,V.dist*Math.exp(e.deltaY*.0015)));touched()},{passive:false});
+document.addEventListener('gesturestart',e=>e.preventDefault());
+function longPress(sx,sy){press=null;if(!terrain)return;const rc=new THREE.Raycaster();rc.setFromCamera({x:sx/cv.clientWidth*2-1,y:-(sy/cv.clientHeight)*2+1},cam);
+ const h=rc.intersectObject(terrain)[0];if(!h)return;sim=true;me=[h.point.x,h.point.z];acc=0;$('me').classList.add('sim');navigator.vibrate?.(30);
+ toast('Pretend location set. Tap the person button to follow it');refresh()}
+$('pbtn').onclick=()=>{setFollow(!V.follow);touched()};
+$('nbtn').onclick=()=>{askCompass();setNorth(!V.north)};
+$('exag').onclick=()=>{exag=exag==1?2:exag==2?3:1;$('exag').textContent=exag+'×';if(terrain)applyExag()};
+
+// ---- location + compass ----
+function startGeo(){
+ if(!navigator.geolocation){geoErr='No GPS in this browser';refresh();return}
+ navigator.geolocation.watchPosition(p=>{sim=false;$('me').classList.remove('sim');geoErr='';
+  me=toModel(p.coords.latitude,p.coords.longitude);acc=p.coords.accuracy||0;
+  if(p.coords.heading!=null&&!isNaN(p.coords.heading)&&(p.coords.speed||0)>.7)gpsCourse=p.coords.heading;refresh()},
+  e=>{geoErr=e.code==1?'Location blocked. Allow it for this page in your browser settings':'Waiting for GPS signal';refresh()},
+  {enableHighAccuracy:true,maximumAge:2000,timeout:20000});
+}
+let cs=null;
+function onHeading(h){if(h==null||isNaN(h))return;h=(h+(screen.orientation?.angle??window.orientation??0)+360)%360;
+ const r=h*D2R;cs=cs?[cs[0]*.8+Math.sin(r)*.2,cs[1]*.8+Math.cos(r)*.2]:[Math.sin(r),Math.cos(r)];facing=(Math.atan2(cs[0],cs[1])/D2R+360)%360}
+let compassOn=false;
+function askCompass(){if(compassOn)return;const go=()=>{compassOn=true;
+  if('ondeviceorientationabsolute' in window)addEventListener('deviceorientationabsolute',e=>e.alpha!=null&&onHeading(360-e.alpha));
+  else addEventListener('deviceorientation',e=>{if(e.webkitCompassHeading!=null)onHeading(e.webkitCompassHeading);else if(e.absolute&&e.alpha!=null)onHeading(360-e.alpha)})};
+ const D=window.DeviceOrientationEvent;if(D&&typeof D.requestPermission=='function')D.requestPermission().then(s=>{if(s!='granted')toast('Compass not allowed. Map turns with your walking direction')}).catch(()=>{}).finally(go);else go()}
+$('go').onclick=()=>{$('start').remove();askCompass();startGeo()};
+
+// ---- readouts ----
+function refresh(){
+ const s1=$('s1'),s2=$('s2'),bn=$('banner');bn.className='chip';
+ if(!me){s1.textContent='Calvin Dr parcel';s2.textContent=geoErr||'Waiting for location · long-press map to pretend';return}
+ const on=inMap(me[0],me[1]);
+ if(!on){const dx=PC[0]-me[0],dz=PC[1]-me[1],b=(Math.atan2(dx,-dz)/D2R+360)%360,d=Math.hypot(dx,dz);
+  s1.textContent='Off the map';s2.textContent=fmtDist(d)+' to parcel, head '+card(b);$('mark').style.display='none';
+  bn.textContent='Parcel is '+fmtDist(d)+' '+card(b)+' of you';bn.classList.add('show');return}
+ const e=elev(me[0],me[1]),inside=inPoly(me[0],me[1]);
+ s1.textContent=Math.round(e*FT)+' ft elevation';
+ s2.textContent=(sim?'Pretend spot · ':'')+(inside?'On the parcel':'Off parcel, '+fmtDist(edgeDist(me[0],me[1]))+' to line')+(acc?' · ±'+Math.round(acc*FT)+' ft':'');
+ const mk=$('mark');mk.style.display='block';mk.style.bottom=Math.max(0,Math.min(1,(e*FT-690)/200))*150-2+'px';
+ if(!inside){bn.textContent='Off parcel · '+fmtDist(edgeDist(me[0],me[1]))+' to boundary';bn.classList.add('show')}
+}
+
+// ---- frame loop ----
+const vec=new THREE.Vector3();
+function frame(now){
+ requestAnimationFrame(frame);
+ const w=cv.clientWidth,h=cv.clientHeight;if(cv.width!=Math.round(w*R.getPixelRatio())||cv.height!=Math.round(h*R.getPixelRatio())){R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+ const face=facing??gpsCourse,idle=now-lastTouch>(V.north?1500:4000);
+ if(face!=null&&idle&&!P.size){const d=wrapA(face-V.head);V.head=wrapA(V.head+d*(V.north?.18:.08))}
+ place();
+ const el=$('me'),onMap=me&&inMap(me[0],me[1]);
+ if(onMap){const y=(elev(me[0],me[1])-BASE)*exag;vec.set(me[0],y,me[1]).project(cam);
+  const vis=vec.z<1&&Math.abs(vec.x)<1.2&&Math.abs(vec.y)<1.2;el.style.display=vis?'block':'none';
+  el.style.transform=`translate(${(vec.x+1)/2*w}px,${(1-vec.y)/2*h}px)`;
+  const bm=el.firstElementChild;bm.style.display=face!=null?'block':'none';if(face!=null)bm.style.transform=`rotate(${wrapA(face-V.head)}deg)`;
+  accDisk.visible=acc>4;accDisk.position.set(me[0],y+.5,me[1]);accDisk.scale.setScalar(Math.max(1,acc))}
+ else{el.style.display='none';accDisk.visible=false}
+ const cr=$('cross');cr.style.display=V.follow&&onMap?'none':'block';
+ if(!V.follow||!onMap){vec.set(V.x,(elev(V.x,V.z)-BASE)*exag,V.z).project(cam);cr.style.left=(vec.x+1)/2*w+'px';cr.style.top=(1-vec.y)/2*h+'px'}
+ $('nbtn').firstElementChild.style.transform=`rotate(${-V.head}deg)`;
+ R.render(scene,cam);
+}
+
+// ---- load data ----
+Promise.all([fetch('terrain.txt').then(r=>{if(!r.ok)throw 0;return r.text()}).then(t=>{const b=atob(t.trim()),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer}),new Promise((ok,no)=>new THREE.TextureLoader().load('heatmap.jpg',ok,undefined,no))])
+ .then(([buf,tex])=>{H=new Uint16Array(buf);tex.anisotropy=R.capabilities.getMaxAnisotropy();buildTerrain(tex);$('load').remove();refresh()})
+ .catch(()=>{$('load').textContent='Could not load the terrain files'});
+requestAnimationFrame(frame);
+setInterval(refresh,3000);
+}
+</script>
+</body></html>
