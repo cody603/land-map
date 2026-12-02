@@ -115,7 +115,7 @@ function applyExag(){
 
 // ---- view state ----
 const V={x:PC[0],z:PC[1],head:0,dist:900,pitch:0,follow:true,north:false,eye:false,fov:50};
-const TILTS=[0,20,40,60,80,90];let tiltI=5;
+const TILTS=[0,10,20,40,60,80,90];let tiltI=6;
 function setTilt(i){tiltI=i;const d=TILTS[i];V.eye=d==0;V.pitch=(90-d)*D2R;$('tilt').textContent=d+'°';if(V.eye)V.fov=50}
 let me=null,acc=0,sim=false,facing=null,gpsCourse=null,lastTouch=0,geoErr='';
 const wrapA=a=>((a%360)+540)%360-180;
@@ -130,7 +130,7 @@ function place(){
  const ty=(elev(tx,tz)-BASE)*exag,h=V.dist*Math.cos(V.pitch),b=V.dist*Math.sin(V.pitch);
  const cx=tx-fx*b,cz=tz-fz*b;cam.position.set(cx,Math.max(ty+h,(elev(cx,cz)-BASE)*exag+4),cz);cam.up.set(fx,0,fz);if(V.pitch>.02)cam.up.set(0,1,0);cam.lookAt(tx,ty,tz);
 }
-function setNorth(on){V.north=on;$('nbtn').classList.toggle('on',on);if(on&&tiltI>=4)setTilt(2);if(!on&&tiltI<5&&tiltI>0)setTilt(5);if(on){V.dist=Math.min(V.dist,260);setFollow(true);lastTouch=0}}
+function setNorth(on){V.north=on;$('nbtn').classList.toggle('on',on);if(on&&tiltI>=5)setTilt(3);if(!on&&tiltI<6&&tiltI>0)setTilt(6);if(on){V.dist=Math.min(V.dist,260);setFollow(true);lastTouch=0}}
 function setFollow(on){V.follow=on;$('pbtn').classList.toggle('on',on);if(!on&&V.north){V.north=false;$('nbtn').classList.remove('on');}
  if(on&&me&&!inMap(me[0],me[1]))toast('You are off the map, showing the parcel');}
 let tT;function toast(t){const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(tT);tT=setTimeout(()=>e.classList.remove('show'),2600)}
