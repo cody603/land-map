@@ -1,4 +1,4 @@
-<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><meta name="app-version" content="4"><script>/* self-update: if the server has a newer build than this cached copy, reload it */fetch(location.pathname+"?t="+Date.now(),{cache:"no-store"}).then(r=>r.text()).then(t=>{const m=t.match(/name="app-version" content="([^"]+)"/);if(m&&m[1]!=="4")location.replace(location.pathname+"?v="+m[1])}).catch(()=>{});</script><title>Calvin Dr Field Map</title>
+<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><meta name="app-version" content="5"><script>/* self-update: if the server has a newer build than this cached copy, reload it */fetch(location.pathname+"?t="+Date.now(),{cache:"no-store"}).then(r=>r.text()).then(t=>{const m=t.match(/name="app-version" content="([^"]+)"/);if(m&&m[1]!=="5")location.replace(location.pathname+"?v="+m[1])}).catch(()=>{});</script><title>Calvin Dr Field Map</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
 /* VOICE everyday field tool, like a phone maps app
@@ -23,6 +23,7 @@ body{background:var(--sky);color:var(--ink);font:15px/1.35 -apple-system,BlinkMa
 .btn:active{transform:scale(.94)}
 .btn.on{background:var(--blue);color:#fff;border-color:var(--blue)}
 .btn svg{width:26px;height:26px}
+.stk{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:13px}
 #nbtn svg{transition:transform .15s linear}
 #legend{position:fixed;left:max(12px,env(safe-area-inset-left,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 18px);padding:8px 8px 8px 6px;display:flex;gap:6px;font-size:13px;font-variant-numeric:tabular-nums}
 #ramp{position:relative;width:12px;height:150px;border-radius:6px;background:linear-gradient(to top,#321543,#455ccf,#3e9bfe,#18d7ca,#46f884,#a4fc3c,#e1dd37,#fea732,#f05b12,#c52603,#7e0502)}
@@ -54,8 +55,8 @@ body{background:var(--sky);color:var(--ink);font:15px/1.35 -apple-system,BlinkMa
 <div id="banner" class="chip"></div>
 <div id="toast" class="chip"></div>
 <div id="ctrls">
-  <button class="btn" id="tilt" aria-label="Camera tilt" style="font-size:14px">90°</button>
-  <button class="btn" id="exag" aria-label="Vertical exaggeration">1×</button>
+  <button class="btn stk" id="tilt" aria-label="Zoom amount"><svg viewBox="0 0 24 24" style="width:16px;height:16px"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M14.5 14.5l6 6" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg><span>1×</span></button>
+  <button class="btn stk" id="exag" aria-label="Vertical exaggeration"><svg viewBox="0 0 24 24" style="width:18px;height:16px"><path d="M1 21l8-14 5 8 3-4 6 10z" fill="currentColor"/></svg><span>1×</span></button>
   <button class="btn" id="nbtn" aria-label="Heading-up mode"><svg viewBox="0 0 26 26"><path d="M13 2l5 11h-10z" fill="#e53935"/><path d="M13 24l-5-11h10z" fill="currentColor" opacity=".45"/><text x="13" y="16.5" font-size="8" font-weight="800" text-anchor="middle" fill="#fff">N</text></svg></button>
   <button class="btn on" id="pbtn" aria-label="Follow my location"><svg viewBox="0 0 24 24"><circle cx="12" cy="6" r="3.2" fill="currentColor"/><path d="M6 21v-5a6 6 0 0 1 12 0v5z" fill="currentColor"/></svg></button>
 </div>
@@ -114,23 +115,29 @@ function applyExag(){
 }
 
 // ---- view state ----
-const V={x:PC[0],z:PC[1],head:0,dist:900,pitch:0,follow:true,north:false,eye:false,fov:50};
-const TILTS=[0,10,20,40,60,80,90];let tiltI=6;
-function setTilt(i){tiltI=i;const d=TILTS[i];V.eye=d==0;V.pitch=(90-d)*D2R;$('tilt').textContent=d+'°';if(V.eye)V.fov=50}
+const V={x:PC[0],z:PC[1],head:0,dist:1600,pitch:0,follow:true,north:false,eye:false,fov:50};
+const ZOOMS=[1600,800,400,200,100,50,0];// metres from camera to target; 0 = eye level at your spot
+function zoomLabel(){return V.eye?'Eye':Math.max(1,Math.round(1600/V.dist))+'×'}
+function nextZoom(){if(V.eye){V.eye=false;V.dist=1600;return}const n=ZOOMS.find(d=>d&&d<V.dist*.95);if(n)V.dist=n;else{V.eye=true;V.fov=50}}
+// phone tilt, like a bubble level: 0 = phone upright (look ahead), 90 = phone flat (look straight down)
+let phoneDown=60,tiltAt=0;const sensorOK=()=>performance.now()-tiltAt<1500;
+function onTilt(e){if(e.beta==null)return;const ang=(screen.orientation?.angle??window.orientation??0)%180;
+ let d=ang?90-Math.abs(e.gamma||0):90-e.beta;d=Math.max(0,Math.min(90,d));phoneDown+=(d-phoneDown)*(tiltAt?.15:1);tiltAt=performance.now()}
 let me=null,acc=0,sim=false,facing=null,gpsCourse=null,lastTouch=0,geoErr='';
 const wrapA=a=>((a%360)+540)%360-180;
 function fwd(h){return[Math.sin(h*D2R),-Math.cos(h*D2R)]}
 function place(){
  const [fx,fz]=fwd(V.head);let tx=V.x,tz=V.z;
- if(V.follow&&me&&inMap(me[0],me[1])){tx=me[0];tz=me[1];if(V.north&&!V.eye){const off=V.dist*.42*Math.min(1,V.pitch/.8);tx+=fx*off;tz+=fz*off}V.x=tx;V.z=tz}
+ if(V.follow&&me&&inMap(me[0],me[1])){tx=me[0];tz=me[1];if(sensorOK())V.pitch=Math.min(85,90-phoneDown)*D2R;
+ if(V.north&&!V.eye){const off=V.dist*.42*Math.min(1,V.pitch/.8);tx+=fx*off;tz+=fz*off}V.x=tx;V.z=tz}
  if(V.eye){const ex=V.follow&&me&&inMap(me[0],me[1])?me[0]:V.x,ez=V.follow&&me&&inMap(me[0],me[1])?me[1]:V.z;if(V.follow&&me&&inMap(me[0],me[1])){V.x=ex;V.z=ez}
   const ey=(elev(ex,ez)-BASE)*exag+1.7;cam.near=.3;if(cam.fov!=V.fov){cam.fov=V.fov;cam.updateProjectionMatrix()}
-  cam.position.set(ex,ey,ez);cam.up.set(0,1,0);cam.lookAt(ex+fx*100,ey,ez+fz*100);return}
+  const ld=(sensorOK()?phoneDown:0)*D2R;cam.position.set(ex,ey,ez);if(ld>1.48)cam.up.set(fx,0,fz);else cam.up.set(0,1,0);cam.lookAt(ex+fx*100*Math.cos(ld),ey-100*Math.sin(ld),ez+fz*100*Math.cos(ld));return}
  if(cam.fov!=50){cam.fov=50;cam.updateProjectionMatrix()}
  const ty=(elev(tx,tz)-BASE)*exag,h=V.dist*Math.cos(V.pitch),b=V.dist*Math.sin(V.pitch);
  const cx=tx-fx*b,cz=tz-fz*b;cam.position.set(cx,Math.max(ty+h,(elev(cx,cz)-BASE)*exag+4),cz);cam.up.set(fx,0,fz);if(V.pitch>.02)cam.up.set(0,1,0);cam.lookAt(tx,ty,tz);
 }
-function setNorth(on){V.north=on;$('nbtn').classList.toggle('on',on);if(on&&tiltI>=5)setTilt(3);if(!on&&tiltI<6&&tiltI>0)setTilt(6);if(on){V.dist=Math.min(V.dist,260);setFollow(true);lastTouch=0}}
+function setNorth(on){V.north=on;$('nbtn').classList.toggle('on',on);if(!sensorOK())V.pitch=on?50*D2R:0;if(on){V.dist=Math.min(V.dist,260);setFollow(true);lastTouch=0}}
 function setFollow(on){V.follow=on;$('pbtn').classList.toggle('on',on);if(!on&&V.north){V.north=false;$('nbtn').classList.remove('on');}
  if(on&&me&&!inMap(me[0],me[1]))toast('You are off the map, showing the parcel');}
 let tT;function toast(t){const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(tT);tT=setTimeout(()=>e.classList.remove('show'),2600)}
@@ -147,12 +154,12 @@ cv.addEventListener('pointermove',e=>{const o=P.get(e.pointerId);if(!o)return;co
  o.x=e.clientX;o.y=e.clientY;touched();
  if(P.size==1){
   if(V.follow&&!(e.shiftKey)){V.head=wrapA(V.head-dx*.35)}
-  else if(e.shiftKey){V.head=wrapA(V.head-dx*.35);V.pitch=Math.max(0,Math.min(1.4,V.pitch-dy*.006))}
+  else if(e.shiftKey){V.head=wrapA(V.head-dx*.35);if(!sensorOK())V.pitch=Math.max(0,Math.min(1.4,V.pitch-dy*.006))}
   else{const m=V.eye?.4:mpp(),h=V.head*D2R,[fx,fz]=fwd(V.head);V.x+=-Math.cos(h)*dx*m+fx*dy*m;V.z+=-Math.sin(h)*dx*m+fz*dy*m;
    V.x=Math.max(X0,Math.min(-X0,V.x));V.z=Math.max(Z0,Math.min(-Z0,V.z))}
  }else{const g=gState();if(g&&g0){const r=g.d/g0.d;if(V.eye)V.fov=Math.max(15,Math.min(75,V.fov/r));else V.dist=Math.max(25,Math.min(2400,V.dist/r));
   V.head=wrapA(V.head-wrapA(g.ang-g0.ang));
-  if(Math.abs(r-1)<.02&&!V.eye)V.pitch=Math.max(0,Math.min(1.4,V.pitch-(g.cy-g0.cy)*.006));g0=g}}
+  if(Math.abs(r-1)<.02&&!V.eye&&!sensorOK())V.pitch=Math.max(0,Math.min(1.4,V.pitch-(g.cy-g0.cy)*.006));g0=g}}
 });
 const up=e=>{P.delete(e.pointerId);g0=gState();clearTimeout(press?.t);press=null;touched()};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
@@ -163,8 +170,8 @@ function longPress(sx,sy){press=null;if(!terrain)return;const rc=new THREE.Rayca
  toast('Pretend location set. Tap the person button to follow it');refresh()}
 $('pbtn').onclick=()=>{setFollow(!V.follow);touched()};
 $('nbtn').onclick=()=>{askCompass();setNorth(!V.north)};
-$('tilt').onclick=()=>{setTilt((tiltI+1)%TILTS.length);touched()};
-$('exag').onclick=()=>{exag=exag==1?2:exag==2?3:1;$('exag').textContent=exag+'×';if(terrain)applyExag()};
+$('tilt').onclick=()=>{nextZoom();touched()};
+$('exag').onclick=()=>{exag=exag==1?2:exag==2?3:1;$('exag').lastElementChild.textContent=exag+'×';if(terrain)applyExag()};
 
 // ---- location + compass ----
 function startGeo(){
@@ -179,7 +186,7 @@ let cs=null;
 function onHeading(h){if(h==null||isNaN(h))return;h=(h+(screen.orientation?.angle??window.orientation??0)+360)%360;
  const r=h*D2R;cs=cs?[cs[0]*.8+Math.sin(r)*.2,cs[1]*.8+Math.cos(r)*.2]:[Math.sin(r),Math.cos(r)];facing=(Math.atan2(cs[0],cs[1])/D2R+360)%360}
 let compassOn=false;
-function askCompass(){if(compassOn)return;const go=()=>{compassOn=true;
+function askCompass(){if(compassOn)return;const go=()=>{compassOn=true;addEventListener('deviceorientation',onTilt);
   if('ondeviceorientationabsolute' in window)addEventListener('deviceorientationabsolute',e=>e.alpha!=null&&onHeading(360-e.alpha));
   else addEventListener('deviceorientation',e=>{if(e.webkitCompassHeading!=null)onHeading(e.webkitCompassHeading);else if(e.absolute&&e.alpha!=null)onHeading(360-e.alpha)})};
  const D=window.DeviceOrientationEvent;if(D&&typeof D.requestPermission=='function')D.requestPermission().then(s=>{if(s!='granted')toast('Compass not allowed. Map turns with your walking direction')}).catch(()=>{}).finally(go);else go()}
@@ -217,12 +224,13 @@ function frame(now){
  else{el.style.display='none';accDisk.visible=false}
  const cr=$('cross');cr.style.display=(V.follow&&onMap)||V.eye?'none':'block';
  if(!V.follow||!onMap){vec.set(V.x,(elev(V.x,V.z)-BASE)*exag,V.z).project(cam);cr.style.left=(vec.x+1)/2*w+'px';cr.style.top=(1-vec.y)/2*h+'px'}
+ const zl=zoomLabel();const zs=$('tilt').lastElementChild;if(zs.textContent!=zl)zs.textContent=zl;
  $('nbtn').firstElementChild.style.transform=`rotate(${-V.head}deg)`;
  R.render(scene,cam);
 }
 
 // ---- load data ----
-Promise.all([fetch('terrain.txt?v=4').then(r=>{if(!r.ok)throw 0;return r.text()}).then(t=>{const b=atob(t.trim()),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer}),new Promise((ok,no)=>new THREE.TextureLoader().load('heatmap.jpg?v=4',ok,undefined,no))])
+Promise.all([fetch('terrain.txt?v=5').then(r=>{if(!r.ok)throw 0;return r.text()}).then(t=>{const b=atob(t.trim()),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer}),new Promise((ok,no)=>new THREE.TextureLoader().load('heatmap.jpg?v=5',ok,undefined,no))])
  .then(([buf,tex])=>{H=new Uint16Array(buf);tex.anisotropy=R.capabilities.getMaxAnisotropy();buildTerrain(tex);$('load').remove();refresh()})
  .catch(()=>{$('load').textContent='Could not load the terrain files'});
 requestAnimationFrame(frame);
