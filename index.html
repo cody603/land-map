@@ -1,4 +1,4 @@
-<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><title>Calvin Dr Field Map</title>
+<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><meta name="app-version" content="4"><script>/* self-update: if the server has a newer build than this cached copy, reload it */fetch(location.pathname+"?t="+Date.now(),{cache:"no-store"}).then(r=>r.text()).then(t=>{const m=t.match(/name="app-version" content="([^"]+)"/);if(m&&m[1]!=="4")location.replace(location.pathname+"?v="+m[1])}).catch(()=>{});</script><title>Calvin Dr Field Map</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
 /* VOICE everyday field tool, like a phone maps app
@@ -222,7 +222,7 @@ function frame(now){
 }
 
 // ---- load data ----
-Promise.all([fetch('terrain.txt').then(r=>{if(!r.ok)throw 0;return r.text()}).then(t=>{const b=atob(t.trim()),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer}),new Promise((ok,no)=>new THREE.TextureLoader().load('heatmap.jpg',ok,undefined,no))])
+Promise.all([fetch('terrain.txt?v=4').then(r=>{if(!r.ok)throw 0;return r.text()}).then(t=>{const b=atob(t.trim()),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer}),new Promise((ok,no)=>new THREE.TextureLoader().load('heatmap.jpg?v=4',ok,undefined,no))])
  .then(([buf,tex])=>{H=new Uint16Array(buf);tex.anisotropy=R.capabilities.getMaxAnisotropy();buildTerrain(tex);$('load').remove();refresh()})
  .catch(()=>{$('load').textContent='Could not load the terrain files'});
 requestAnimationFrame(frame);
