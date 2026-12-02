@@ -1,4 +1,4 @@
-<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><meta name="app-version" content="6"><script>/* self-update: if the server has a newer build than this cached copy, reload it */fetch(location.pathname+"?t="+Date.now(),{cache:"no-store"}).then(r=>r.text()).then(t=>{const m=t.match(/name="app-version" content="([^"]+)"/);if(m&&m[1]!=="6")location.replace(location.pathname+"?v="+m[1])}).catch(()=>{});</script><title>Calvin Dr Field Map</title>
+<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><meta name="app-version" content="7"><script>/* self-update: if the server has a newer build than this cached copy, reload it */fetch(location.pathname+"?t="+Date.now(),{cache:"no-store"}).then(r=>r.text()).then(t=>{const m=t.match(/name="app-version" content="([^"]+)"/);if(m&&m[1]!=="7")location.replace(location.pathname+"?v="+m[1])}).catch(()=>{});</script><title>Calvin Dr Field Map</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
 /* VOICE everyday field tool, like a phone maps app
@@ -10,6 +10,7 @@
 :root{color-scheme:light dark;--sky:light-dark(#d8e6ee,#0c141b);--chip:light-dark(rgba(255,255,255,.94),rgba(28,32,38,.92));--ink:light-dark(#15191e,#eef2f5);--mute:light-dark(#5b646e,#a3adb7);--blue:#1a73e8;--edge:light-dark(rgba(0,0,0,.12),rgba(255,255,255,.14))}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
 body{background:var(--sky);color:var(--ink);font:15px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #gl{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
@@ -63,6 +64,7 @@ body{background:var(--sky);color:var(--ink);font:15px/1.35 -apple-system,BlinkMa
 <div id="toast" class="chip"></div>
 <div id="ctrls">
   <button class="btn stk" id="tilt" aria-label="Zoom amount"><svg viewBox="0 0 24 24" style="width:16px;height:16px"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M14.5 14.5l6 6" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg><span>1×</span></button>
+  <button class="btn stk" id="layer" aria-label="Map layer"><svg viewBox="0 0 24 24" style="width:18px;height:16px"><path d="M12 3l10 5-10 5L2 8z" fill="currentColor"/><path d="M2 13l10 5 10-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg><span>Heat</span></button>
   <button class="btn stk" id="exag" aria-label="Vertical exaggeration"><svg viewBox="0 0 24 24" style="width:18px;height:16px"><path d="M1 21l8-14 5 8 3-4 6 10z" fill="currentColor"/></svg><span>1×</span></button>
   <button class="btn" id="nbtn" aria-label="Heading-up mode"><svg viewBox="0 0 26 26"><path d="M13 2l5 11h-10z" fill="#e53935"/><path d="M13 24l-5-11h10z" fill="currentColor" opacity=".45"/><text x="13" y="16.5" font-size="8" font-weight="800" text-anchor="middle" fill="#fff">N</text></svg></button>
   <button class="btn on" id="pbtn" aria-label="Follow my location"><svg viewBox="0 0 24 24"><circle cx="12" cy="6" r="3.2" fill="currentColor"/><path d="M6 21v-5a6 6 0 0 1 12 0v5z" fill="currentColor"/></svg></button>
@@ -187,6 +189,10 @@ function longPress(sx,sy){press=null;if(!terrain)return;const rc=new THREE.Rayca
 $('pbtn').onclick=()=>{setFollow(!V.follow);touched()};
 $('nbtn').onclick=()=>{askCompass();setNorth(!V.north)};
 $('tilt').onclick=()=>{nextZoom();touched()};
+const LAYERS=[['heat','Heat','heatmap.jpg'],['photo','Photo','aerial.jpg?v=7'],['topo','Topo','topo.jpg?v=7']],TEX={};let layerI=0;
+$('layer').onclick=()=>{layerI=(layerI+1)%LAYERS.length;const[k,label,file]=LAYERS[layerI];$('layer').lastElementChild.textContent=label;$('legend').hidden=k!='heat';
+ const use=t=>{if(terrain&&LAYERS[layerI][0]==k){terrain.material.map=t;terrain.material.needsUpdate=true}};
+ if(TEX[k])use(TEX[k]);else{toast('Loading '+label.toLowerCase()+' layer…');new THREE.TextureLoader().load(file,t=>{t.anisotropy=R.capabilities.getMaxAnisotropy();TEX[k]=t;use(t)},undefined,()=>toast('Could not load that layer'))}};
 $('exag').onclick=()=>{exag=exag==1?2:exag==2?3:1;$('exag').lastElementChild.textContent=exag+'×';if(terrain)applyExag()};
 
 // ---- location + compass ----
@@ -246,8 +252,8 @@ function frame(now){
 }
 
 // ---- load data ----
-Promise.all([fetch('terrain.txt?v=6').then(r=>{if(!r.ok)throw 0;return r.text()}).then(t=>{const b=atob(t.trim()),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer}),new Promise((ok,no)=>new THREE.TextureLoader().load('heatmap.jpg?v=6',ok,undefined,no))])
- .then(([buf,tex])=>{H=new Uint16Array(buf);tex.anisotropy=R.capabilities.getMaxAnisotropy();buildTerrain(tex);$('load').remove();refresh()})
+Promise.all([fetch('terrain.txt?v=7').then(r=>{if(!r.ok)throw 0;return r.text()}).then(t=>{const b=atob(t.trim()),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer}),new Promise((ok,no)=>new THREE.TextureLoader().load('heatmap.jpg?v=7',ok,undefined,no))])
+ .then(([buf,tex])=>{H=new Uint16Array(buf);tex.anisotropy=R.capabilities.getMaxAnisotropy();TEX.heat=tex;buildTerrain(tex);$('load').remove();refresh()})
  .catch(()=>{$('load').textContent='Could not load the terrain files'});
 requestAnimationFrame(frame);
 setInterval(refresh,3000);
